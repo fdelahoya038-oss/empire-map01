@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Empire World Map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+  background:#111;
+  margin:0;
+  font-family: Arial;
+  color:#fff;
+  text-align:center;
+}
+
+#map-container {
+  position: relative;
+  width: 100vw;
+  height: 80vh;
+  overflow:hidden;
+  margin:0 auto;
+  border:3px solid gold;
+  touch-action: none;
+}
+
+#map {
+  position:absolute;
+  top:0;
+  left:0;
+  transform-origin:0 0;
+}
+
+#overlay {
+  position:absolute;
+  top:0;
+  left:0;
+}
+
+button {
+  margin:4px;
+  padding:10px 14px;
+  font-size:14px;
+  background:#222;
+  color:gold;
+  border:1px solid gold;
+  border-radius:6px;
+}
+
+button:hover { background:#333; }
+
+</style>
+</head>
+
+<body>
+
+<h2>Empire World</h2>
+
+<p>Choose your destiny:</p>
+
+<button onclick="preparePurchase('house','https://www.paypal.com/ncp/payment/2NJUEK4VZU988')">🏠 House — $1</button>
+<button onclick="preparePurchase('district','https://www.paypal.com/ncp/payment/ZLAU7S6HZKLR2')">🏘 District — $5</button>
+<button onclick="preparePurchase('city','https://www.paypal.com/ncp/payment/Z5YCKK766FKZC')">🌆 City — $10</button>
+
+<button onclick="preparePurchase('chicken','https://www.paypal.com/ncp/payment/QY4BN3W89QN7S')">🐔 Chicken</button>
+<button onclick="preparePurchase('pig','https://www.paypal.com/ncp/payment/6FF3DS5LNQZX6')">🐖 Pig</button>
+<button onclick="preparePurchase('sheep','https://www.paypal.com/ncp/payment/UNCHPBKRSHBGQ')">🐑 Sheep</button>
+<button onclick="preparePurchase('cow','https://www.paypal.com/ncp/payment/695DPMKLMS6EQ')">🐄 Cow</button>
+<button onclick="preparePurchase('horse','https://www.paypal.com/ncp/payment/5VRJU39RDM9C6')">🐎 Horse</button>
+<button onclick="preparePurchase('dragon','https://www.paypal.com/ncp/payment/V6DAL2UE2CGZJ')">🐉 Dragon</button>
+
+<div id="map-container">
+  <img id="map" src="map.svg">
+  <canvas id="overlay"></canvas>
+</div>
+
+<script>
+const container = document.getElementById("map-container");
+const map = document.getElementById("map");
+const canvas = document.getElementById("overlay");
+const ctx = canvas.getContext("2d");
+
+let scale = 1;
+let offsetX = 0, offsetY = 0;
+let dragging = false;
+let startX = 0, startY = 0;
+let currentPurchase = null;
+
+let territory = JSON.parse(localStorage.getItem("territory")) || [];
+let animals = JSON.parse(localStorage.getItem("animals")) || [];
+
+function resizeCanvas(){
+  canvas.width = container.clientWidth;
+  canvas.height = container.clientHeight;
+  drawAll();
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+// ---------------- SAVE ----------------
+function saveData(){
+  localStorage.setItem("territory", JSON.stringify(territory));
+  localStorage.setItem("animals", JSON.stringify(animals));
+}
+
+// ---------------- PURCHASE ----------------
+function preparePurchase(type, link){
+  let name = prompt("Enter your name:");
+  if(!name) return;
+
+  currentPurchase = { type, owner:name };
+
+  window.open(link, "_blank");
+  alert("After payment, tap on the map to place your territory or unit.");
+}
+
+// ---------------- TOUCH + MOUSE ----------------
+function getPos(e){
+  if(e.touches) e = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x:(e.clientX-rect.left-offsetX)/scale,
+    y:(e.clientY-rect.top-offsetY)/scale
+  };
+}
+
+container.addEventListener("mousedown", e=>{
+  dragging = true;
+  startX = e.clientX - offsetX;
+  startY = e.clientY - offsetY;
+});
+
+container.addEventListener("mousemove", e=>{
+  if(dragging){
+    offsetX = e.clientX - startX;
+    offsetY = e.clientY - startY;
+    drawAll();
+  }
+});
+
+container.addEventListener("mouseup", ()=> dragging=false);
+container.addEventListener("mouseleave", ()=> dragging=false);
+
+// TOUCH
+container.addEventListener("touchstart", e=>{
+  if(currentPurchase){
+    placeObject(e);
+  } else {
+    dragging=true;
+    startX = e.touches[0].clientX - offsetX;
+    startY = e.touches[0].clientY - offsetY;
+  }
+});
+
+container.addEventListener("touchmove", e=>{
+  if(dragging){
+    offsetX = e.touches[0].clientX - startX;
+    offsetY = e.touches[0].clientY - startY;
+    drawAll();
+  }
+});
+
+container.addEventListener("touchend", ()=> dragging=false);
+
+// ---------------- PLACE ----------------
+canvas.addEventListener("click", placeObject);
+
+function placeObject(e){
+  if(!currentPurchase) return;
+
+  const pos = getPos(e);
+
+  // block if occupied
+  for(let t of territory){
+    if(Math.hypot(t.x-pos.x, t.y-pos.y)<15){
+      alert("This land is already owned!");
+      return;
+    }
+  }
+
+  if(["house","district","city"].includes(currentPurchase.type)){
+    let name = prompt("Enter territory name:");
+    territory.push({
+      x:pos.x, y:pos.y,
+      type:currentPurchase.type,
+      owner:currentPurchase.owner,
+      name:name
+    });
+  } else {
+    let name = prompt("Enter animal name:");
+    animals.push({
+      x:pos.x, y:pos.y,
+      baseX:pos.x, baseY:pos.y,
+      type:currentPurchase.type,
+      owner:currentPurchase.owner,
+      name:name,
+      color:animalColor(currentPurchase.type)
+    });
+  }
+
+  saveData();
+  currentPurchase = null;
+  drawAll();
+}
+
+// ---------------- DRAW ----------------
+function drawAll(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  map.style.transform = `translate(${offsetX}px,${offsetY}px) scale(${scale})`;
+
+  for(let t of territory){
+    let size = t.type==="house"?6 : t.type==="district"?10:14;
+    ctx.fillStyle="gold";
+    ctx.fillRect(t.x*scale+offsetX, t.y*scale+offsetY, size, size);
+  }
+
+  for(let a of animals){
+    ctx.fillStyle=a.color;
+    ctx.beginPath();
+    ctx.arc(a.x*scale+offsetX, a.y*scale+offsetY, 6, 0, Math.PI*2);
+    ctx.fill();
+  }
+}
+
+// ---------------- ANIMALS ----------------
+function animateAnimals(){
+  for(let a of animals){
+    a.x += (Math.random()-0.5)*0.3;
+    a.y += (Math.random()-0.5)*0.3;
+    a.x += (a.baseX-a.x)*0.02;
+    a.y += (a.baseY-a.y)*0.02;
+  }
+  drawAll();
+  requestAnimationFrame(animateAnimals);
+}
+animateAnimals();
+
+// ---------------- COLOR ----------------
+function animalColor(type){
+  return {
+    chicken:"orange",
+    pig:"pink",
+    sheep:"white",
+    cow:"brown",
+    horse:"saddlebrown",
+    dragon:"purple"
+  }[type] || "gray";
+}
+
+// ---------------- ZOOM ----------------
+container.addEventListener("wheel", e=>{
+  e.preventDefault();
+  scale += -e.deltaY*0.001;
+  scale=Math.min(Math.max(0.5,scale),3);
+  drawAll();
+});
+
+</script>
+</body>
+</html>
+
+
